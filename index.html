@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AutoNB - Automatic Notebook Builder</title>
+    <style>
+        :root {
+            --primary: #2563eb;
+            --primary-hover: #1d4ed8;
+            --bg: #f8fafc;
+            --text: #1e293b;
+            --border: #e2e8f0;
+        }
+        body { 
+            font-family: system-ui, -apple-system, sans-serif; 
+            margin: 0; 
+            background: var(--bg); 
+            color: var(--text); 
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+        }
+        .card {
+            background: white;
+            padding: 2.5rem;
+            border-radius: 1rem;
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1);
+            width: 100%;
+            max-width: 500px;
+            text-align: center;
+        }
+        h1 { margin-top: 0; color: var(--text); font-size: 1.8rem; }
+        p { color: #64748b; margin-bottom: 2rem; }
+        
+        #upload-zone { 
+            border: 2px dashed var(--border); 
+            border-radius: 0.75rem; 
+            padding: 3rem 2rem; 
+            cursor: pointer; 
+            transition: all 0.2s;
+            margin-bottom: 1.5rem;
+            background: #fafafa;
+        }
+        #upload-zone:hover { 
+            border-color: var(--primary); 
+            background: #f0f7ff; 
+        }
+        #upload-zone.loading {
+            pointer-events: none;
+            opacity: 0.7;
+        }
+
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 100%;
+            padding: 0.875rem;
+            background: var(--primary);
+            color: white;
+            border: none;
+            border-radius: 0.5rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background 0.2s;
+            text-decoration: none;
+            font-size: 1rem;
+        }
+        .btn:hover { background: var(--primary-hover); }
+        .btn:disabled { 
+            background: #cbd5e1; 
+            cursor: not-allowed; 
+        }
+
+        #status-container {
+            margin-top: 1.5rem;
+            display: none;
+        }
+        .spinner {
+            border: 3px solid #f3f3f3;
+            border-top: 3px solid var(--primary);
+            border-radius: 50%;
+            width: 24px;
+            height: 24px;
+            animation: spin 1s linear infinite;
+            display: inline-block;
+            margin-right: 0.5rem;
+            vertical-align: middle;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        #file-details {
+            margin: 1rem 0;
+            font-size: 0.9rem;
+            text-align: left;
+            background: var(--bg);
+            padding: 1rem;
+            border-radius: 0.5rem;
+            display: none;
+        }
+        .detail-row { display: flex; justify-content: space-between; margin-bottom: 0.25rem; }
+        .detail-label { font-weight: 600; }
+    </style>
+</head>
+<body>
+    <div class="card">
+        <h1>AutoNB</h1>
+        <p>Upload your data to automatically generate a complete analysis notebook.</p>
+        
+        <div id="upload-zone">
+            <svg style="width:48px;height:48px;color:#94a3b8;margin-bottom:1rem" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"></path>
+            </svg>
+            <div id="upload-text">Drop CSV, JSON, or Excel file here</div>
+            <input type="file" id="file-input" hidden accept=".csv,.json,.xlsx,.xls">
+        </div>
+
+        <div id="file-details">
+            <div class="detail-row"><span class="detail-label">File:</span> <span id="filename">-</span></div>
+            <div class="detail-row"><span class="detail-label">Shape:</span> <span id="fileshape">-</span></div>
+        </div>
+
+        <div id="status-container">
+            <div id="processing-status">
+                <div class="spinner"></div> 
+                <span>Generating your notebook...</span>
+            </div>
+        </div>
+
+        <button id="btn-download" class="btn" disabled>Download .ipynb Notebook</button>
+    </div>
+
+    <script>
+        const uploadZone = document.getElementById('upload-zone');
+        const fileInput = document.getElementById('file-input');
+        const btnDownload = document.getElementById('btn-download');
+        const statusContainer = document.getElementById('status-container');
+        const fileDetails = document.getElementById('file-details');
+        
+        let currentSessionId = null;
+
+        uploadZone.onclick = () => fileInput.click();
+        
+        fileInput.onchange = async (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            // UI Reset
+            uploadZone.classList.add('loading');
+            statusContainer.style.display = 'block';
+            fileDetails.style.display = 'none';
+            btnDownload.disabled = true;
+            document.getElementById('upload-text').innerText = "Uploading " + file.name + "...";
+
+            const formData = new FormData();
+            formData.append('file', file);
+
+            try {
+                const res = await fetch('/api/session/upload', { method: 'POST', body: formData });
+                const data = await res.json();
+                
+                if (data.session_id) {
+                    currentSessionId = data.session_id;
+                    
+                    // Update details
+                    document.getElementById('filename').innerText = file.name;
+                    document.getElementById('fileshape').innerText = `${data.schema.shape[0]} rows × ${data.schema.shape[1]} columns`;
+                    
+                    fileDetails.style.display = 'block';
+                    statusContainer.style.display = 'none';
+                    btnDownload.disabled = false;
+                    document.getElementById('upload-text').innerText = "Upload Complete!";
+                }
+            } catch (err) {
+                console.error(err);
+                alert('Processing failed. Please try again.');
+                document.getElementById('upload-text').innerText = "Upload Failed. Try again.";
+            } finally {
+                uploadZone.classList.remove('loading');
+            }
+        };
+
+        btnDownload.onclick = () => {
+            if (currentSessionId) {
+                window.location.href = `/api/session/${currentSessionId}/download`;
+            }
+        };
+
+        // Drag and drop support
+        uploadZone.ondragover = (e) => { e.preventDefault(); uploadZone.style.borderColor = 'var(--primary)'; };
+        uploadZone.ondragleave = () => { uploadZone.style.borderColor = 'var(--border)'; };
+        uploadZone.ondrop = (e) => {
+            e.preventDefault();
+            uploadZone.style.borderColor = 'var(--border)';
+            fileInput.files = e.dataTransfer.files;
+            fileInput.dispatchEvent(new Event('change'));
+        };
+    </script>
+</body>
+</html>
