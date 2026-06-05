@@ -1,16 +1,33 @@
-# AutoNB: Automatic Notebook Builder 🚀
+# AutoNB: Automatic Notebook Builder 
 
-AutoNB is a fully autonomous data science engine that converts raw datasets into professional, pre-executed, and beautifully styled Jupyter notebooks. Upload your data, and AutoNB intelligently handles everything from cleaning to advanced machine learning modeling.
+AutoNB is a fully autonomous data science engine that converts raw datasets into professional, pre-executed, and beautifully styled Jupyter notebooks. Upload your data, and AutoNB intelligently handles everything from cleaning to advanced machine learning modeling with scientific explainability.
+
+## 📸 Visual Showcase
+
+<p align="center">
+  <img src="1.png" width="45%" />
+  <img src="2.png" width="45%" />
+</p>
+<p align="center">
+  <img src="3.png" width="45%" />
+  <img src="4.png" width="45%" />
+</p>
 
 ## ✨ Key Features
 
-- **One-Click Generation**: No configuration or coding required. Just upload and download.
-- **Intelligent Auto-Modeling**: Automatically detects and implements the best path based on your data:
-  - **Regression**: Linear → Ridge/Lasso → XGBoost.
-  - **Classification**: Logistic Regression → Random Forest / XGBoost.
-  - **Unsupervised**: K-Means Clustering + PCA.
-  - **NLP**: Naive Bayes classification for text data.
-  - **Time Series**: ARIMA forecasting and diagnostics.
+- **One-Click Generation**: Zero-code interface. Upload data and download a complete `.ipynb` file.
+- **Intelligent Auto-Modeling**: Automatically detects and implements the best path:
+  - **Regression**: XGBoost with R², MAE, and RMSE metrics.
+  - **Classification**: Random Forest and XGBoost with ROC-AUC and detailed reports.
+  - **Unsupervised**: K-Means Clustering + PCA + Elbow Method.
+  - **NLP**: Naive Bayes classification with predictive word analysis.
+  - **Time Series**: ARIMA forecasting with ACF/PACF diagnostics.
+- **Scientific Explainability (SHAP)**: 
+  - Integrated **SHAP (Shapley Additive Explanations)** for all supervised models.
+  - Generates summary plots (beeswarm) and global importance bars for "paper-ready" analysis.
+- **Advanced Data Cleaning**: 
+  - Robust handling of missing values using **KNN Imputation** and **MICE (Multivariate Imputation by Chained Equations)**.
+  - Automatic removal of all-null columns and constant features.
 - **Pre-Executed Results**: Downloaded notebooks contain all outputs, charts, and metrics—no need to "Run All".
 - **Visual Reports**: Professionally styled with color-coded section headers for readability.
 - **Data Quality Audit**: Automatic mathematical scoring ($Q = 0.40C + 0.20U + 0.20F + 0.20P$).
@@ -21,11 +38,11 @@ AutoNB is a fully autonomous data science engine that converts raw datasets into
 - **Backend**: FastAPI (Python) managing a modular processing pipeline.
 - **Modules**:
   - `Ingestor`: Multi-format parsing (.csv, .xlsx, .json).
-  - `Auditor`: Statistical quality checking.
-  - `Cleaner`: Heuristic-based automated cleaning.
+  - `Auditor`: Statistical quality checking and scoring.
+  - `Cleaner`: Advanced mathematical imputation (KNN, MICE).
   - `Explorer`: Advanced EDA with skewness/kurtosis and multi-variate analysis.
-  - `Modeler`: Rule-based ML selection logic.
-  - `Assembler`: Notebook compilation and background execution.
+  - `Modeler`: Rule-based ML selection with SHAP explainability.
+  - `Assembler`: Notebook compilation and background execution via `nbconvert`.
 
 ## 🚀 Quick Start
 

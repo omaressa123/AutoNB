@@ -15,4 +15,5 @@ joblib
 python-dotenv
 xgboost
 statsmodels
+shap
 missingno
