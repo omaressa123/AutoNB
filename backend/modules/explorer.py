@@ -7,7 +7,7 @@ class Explorer:
             {
                 "type": "markdown",
                 "source": "<div style='padding:15px; background-color:#e1f5fe; border-radius:10px; border-left:5px solid #03a9f4;'>"
-                          "<h2>§ 5 Advanced Exploratory Data Analysis (EDA)</h2>"
+                          "<h2> 5 Advanced Exploratory Data Analysis (EDA)</h2>"
                           "Detailed statistical analysis and multi-variate visualizations."
                           "</div>"
             },

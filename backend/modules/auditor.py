@@ -35,7 +35,7 @@ class Auditor:
         plausibility = (1 - n_outliers / n_numeric_cells) * 100 if n_numeric_cells > 0 else 100
         
         score = 0.40 * completeness + 0.20 * uniqueness + 0.20 * conformity + 0.20 * plausibility
-        
+
         quality_report = {
             "score": round(score, 2),
             "metrics": {
@@ -55,7 +55,7 @@ class Auditor:
             {
                 "type": "markdown",
                 "source": f"<div style='padding:15px; background-color:#fff3e0; border-radius:10px; border-left:5px solid #ff9800;'>"
-                          f"<h2>§ 3 Data Quality Report</h2>"
+                          f"<h2> 3 Data Quality Report</h2>"
                           f"Comprehensive audit of data integrity and consistency."
                           f"</div>"
             },

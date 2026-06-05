@@ -56,7 +56,7 @@ class Modeler:
 
     def _generate_regression_cells(self, target):
         return [
-            self._header("§ 7 Advanced Model Training: Regression", "#673ab7", f"Predicting continuous target: <b>{target}</b>"),
+            self._header(" 7 Advanced Model Training: Regression", "#673ab7", f"Predicting continuous target: <b>{target}</b>"),
             {
                 "type": "markdown",
                 "source": "### **Advanced Regression Analysis**\n"
@@ -107,7 +107,7 @@ joblib.dump(model, 'model.joblib')"""
 
     def _generate_binary_classification_cells(self, target):
         return [
-            self._header("§ 7 Advanced Model Training: Binary Classification", "#3f51b5", f"Predicting binary target: <b>{target}</b>"),
+            self._header(" 7 Advanced Model Training: Binary Classification", "#3f51b5", f"Predicting binary target: <b>{target}</b>"),
             {
                 "type": "markdown",
                 "source": "### **Advanced Classification Analysis**\n"
@@ -155,7 +155,7 @@ joblib.dump(model, 'model.joblib')"""
 
     def _generate_multiclass_cells(self, target):
         return [
-            self._header("§ 7 Advanced Model Training: Multi-class", "#009688", f"Predicting multi-category target: <b>{target}</b>"),
+            self._header(" 7 Advanced Model Training: Multi-class", "#009688", f"Predicting multi-category target: <b>{target}</b>"),
             {
                 "type": "code",
                 "source": f"""from xgboost import XGBClassifier
@@ -228,7 +228,7 @@ plt.show()"""
 
     def _generate_text_cells(self, df, target):
         return [
-            self._header("§ 7 NLP: Advanced Text Classification", "#795548", f"Analyzing text data to predict: <b>{target}</b>"),
+            self._header(" 7 NLP: Advanced Text Classification", "#795548", f"Analyzing text data to predict: <b>{target}</b>"),
             {
                 "type": "code",
                 "source": f"""from sklearn.feature_extraction.text import TfidfVectorizer
@@ -255,7 +255,7 @@ print("\\nNLP Performance Report:\\n", classification_report(y_test, y_pred))"""
 
     def _generate_time_series_cells(self, df):
         return [
-            self._header("§ 7 Advanced Time Series Analysis", "#e91e63", "Temporal forecasting using <b>ARIMA & Diagnostics</b>"),
+            self._header(" 7 Advanced Time Series Analysis", "#e91e63", "Temporal forecasting using <b>ARIMA & Diagnostics</b>"),
             {
                 "type": "code",
                 "source": """from statsmodels.tsa.arima.model import ARIMA
