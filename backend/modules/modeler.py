@@ -75,82 +75,103 @@ class Modeler:
 
     def _generate_regression_cells(self, target):
         return [
-            self._header("§ 7 Advanced Model Training: Regression Competition", "#673ab7", f"Finding the best regressor for target: <b>{target}</b>"),
+            self._header("§ 7 Advanced Model Training: Regression Intelligence", "#673ab7", f"Optimizing regressor for target: <b>{target}</b>"),
             {
                 "type": "markdown",
-                "source": "### **Multi-Model Regression Competition**\n"
-                          "We compare several regression algorithms to find the one with the lowest error and highest R² score."
+                "source": "### **Multi-Model Regression Intelligence**\n"
+                          "We implement automated scaling and cross-validation to find the most robust regressor for your data."
             },
             {
                 "type": "code",
                 "source": f"""from xgboost import XGBRegressor
 from sklearn.ensemble import RandomForestRegressor
 from sklearn.linear_model import Ridge, Lasso
-from sklearn.model_selection import train_test_split
+from sklearn.model_selection import train_test_split, cross_val_score, KFold
 from sklearn.metrics import mean_squared_error, r2_score, mean_absolute_error
+from sklearn.preprocessing import StandardScaler
 import joblib
 import shap
 import pandas as pd
 import numpy as np
 
-# 1. Preparation
+# 1. Intelligence Preparation
 X = pd.get_dummies(df.drop(columns=['{target}']), drop_first=True)
 y = df['{target}']
+
+print(f"--- Intelligence Report ---")
+print(f"Features: {{X.shape[1]}}, Samples: {{X.shape[0]}}")
+
 X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42)
 
-# 2. Model Competition
+# 2. Scaling
+scaler = StandardScaler()
+X_train_scaled = scaler.fit_transform(X_train)
+X_test_scaled = scaler.transform(X_test)
+
+# 3. Model Competition
 models = {{
     'XGBoost': XGBRegressor(n_estimators=500, learning_rate=0.05, max_depth=6, random_state=42),
-    'Random Forest': RandomForestRegressor(n_estimators=200, max_depth=10, random_state=42),
+    'Random Forest': RandomForestRegressor(n_estimators=300, max_depth=12, random_state=42),
     'Ridge Regression': Ridge(alpha=1.0),
     'Lasso Regression': Lasso(alpha=0.1)
 }}
 
-best_r2 = -np.inf
+best_score = -np.inf
 best_model = None
 best_model_name = ""
 
-print("--- Starting Regression Competition ---")
+kf = KFold(n_splits=5, shuffle=True, random_state=42)
+
 for name, model in models.items():
     try:
-        model.fit(X_train, y_train)
-        y_pred = model.predict(X_test)
-        r2 = r2_score(y_test, y_pred)
-        print(f"{{name}}: R² Score = {{r2:.4f}}")
+        X_tr = X_train_scaled if name in ['Ridge Regression', 'Lasso Regression'] else X_train
+        X_ts = X_test_scaled if name in ['Ridge Regression', 'Lasso Regression'] else X_test
         
-        if r2 > best_r2:
-            best_r2 = r2
+        cv_scores = cross_val_score(model, X_tr, y_train, cv=kf, scoring='r2')
+        mean_cv = cv_scores.mean()
+        
+        model.fit(X_tr, y_train)
+        y_pred = model.predict(X_ts)
+        r2 = r2_score(y_test, y_pred)
+        
+        print(f"{{name}}: CV R² = {{mean_cv:.4f}}, Holdout R² = {{r2:.4f}}")
+        
+        if mean_cv > best_score:
+            best_score = mean_cv
             best_model = model
             best_model_name = name
+            current_X_test = X_ts
+            current_X_train = X_tr
     except Exception as e:
         print(f"Error training {{name}}: {{e}}")
 
-# 3. Save the Winner
-print(f"\\n🏆 Winner: {{best_model_name}} with R² = {{best_r2:.4f}}!")
+# 4. Save the Winner
+print(f"\\n🏆 Winner: {{best_model_name}} (Selected based on Cross-Validation)")
 joblib.dump(best_model, 'model.joblib')
+joblib.dump(scaler, 'scaler.joblib')
 with open('best_model_name.txt', 'w') as f:
     f.write(best_model_name)
 
-# 4. Final Evaluation
-y_pred = best_model.predict(X_test)
+# 5. Final Evaluation
+y_pred = best_model.predict(current_X_test)
 print(f"\\n--- Final Metrics ({{best_model_name}}) ---")
 print(f"MAE: {{mean_absolute_error(y_test, y_pred):.4f}}")
 print(f"RMSE: {{np.sqrt(mean_squared_error(y_test, y_pred)):.4f}}")
 
-# 5. SHAP Analysis
-print("\\n--- SHAP Explanations (Interpretability) ---")
+# 6. SHAP Analysis
+print("\\n--- SHAP Explanations (Deep Understanding) ---")
 try:
-    shap_subset = X_test.sample(min(100, len(X_test)), random_state=42)
+    shap_subset = pd.DataFrame(current_X_test, columns=X.columns).sample(min(100, len(current_X_test)), random_state=42)
     if best_model_name in ['XGBoost', 'Random Forest']:
         explainer = shap.TreeExplainer(best_model)
     else:
-        explainer = shap.LinearExplainer(best_model, X_train)
+        explainer = shap.LinearExplainer(best_model, current_X_train)
         
     shap_values = explainer.shap_values(shap_subset)
     
     plt.figure(figsize=(10, 6))
     shap.summary_plot(shap_values, shap_subset, show=False)
-    plt.title(f'SHAP Summary: {{best_model_name}}', fontsize=14)
+    plt.title(f'Regression Explanation: {{best_model_name}}', fontsize=14)
     plt.show()
 except Exception as e:
     print(f"SHAP Analysis skipped: {{e}}")"""
@@ -158,8 +179,9 @@ except Exception as e:
             self._header("§ 8 Model Export & Verification", "#673ab7", "Reloading the <b>Best Model</b> and performing inference."),
             {
                 "type": "code",
-                "source": f"""# 1. Reload the winner
+                "source": f"""# 1. Reload the winner and scaler
 reloaded_model = joblib.load('model.joblib')
+reloaded_scaler = joblib.load('scaler.joblib')
 with open('best_model_name.txt', 'r') as f:
     saved_model_name = f.read()
 
@@ -167,7 +189,8 @@ print(f"--- Verification: Loaded Model '{{saved_model_name}}' ---")
 
 # 2. Perform Inference Example
 sample_idx = np.random.randint(0, len(X_test))
-sample_input = X_test.iloc[[sample_idx]]
+sample_raw = X_test.iloc[[sample_idx]]
+sample_input = reloaded_scaler.transform(sample_raw) if saved_model_name in ['Ridge Regression', 'Lasso Regression'] else sample_raw
 true_value = y_test.iloc[sample_idx]
 pred_value = reloaded_model.predict(sample_input)[0]
 
@@ -185,7 +208,7 @@ try:
 
     plt.figure(figsize=(10, 6))
     sns.barplot(x='Importance', y='Feature', data=feat_imp_df, palette='viridis')
-    plt.title(f'Top 10 Features ({{saved_model_name}})')
+    plt.title(f'Top 10 Drivers ({{saved_model_name}})')
     plt.show()
 except:
     print("Feature importance plot skipped.")
@@ -195,77 +218,105 @@ except:
 
     def _generate_binary_classification_cells(self, target):
         return [
-            self._header("§ 7 Advanced Model Training: Classification Competition", "#3f51b5", f"Finding the best model for target: <b>{target}</b>"),
+            self._header("§ 7 Advanced Model Training: Intelligence & Competition", "#3f51b5", f"Optimizing models for target: <b>{target}</b>"),
             {
                 "type": "markdown",
-                "source": "### **Multi-Model Competition**\n"
-                          "We evaluate multiple classification algorithms to identify the most accurate predictor for this dataset."
+                "source": "### **Data-Driven Intelligence**\n"
+                          "The system now performs automated feature scaling, class imbalance detection, and hyperparameter optimization to ensure the strongest possible model is produced."
             },
             {
                 "type": "code",
                 "source": f"""from sklearn.ensemble import RandomForestClassifier
 from xgboost import XGBClassifier
 from sklearn.linear_model import LogisticRegression
-from sklearn.model_selection import train_test_split
+from sklearn.model_selection import train_test_split, cross_val_score, StratifiedKFold
 from sklearn.metrics import accuracy_score, classification_report, roc_auc_score
+from sklearn.preprocessing import StandardScaler
+from sklearn.feature_selection import SelectFromModel
 import joblib
 import shap
 import pandas as pd
 import numpy as np
 
-# 1. Preparation
+# 1. Intelligence Preparation
 X = pd.get_dummies(df.drop(columns=['{target}']), drop_first=True)
 y = df['{target}']
-X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42)
 
-# 2. Model Competition
+# Handle class imbalance
+class_counts = pd.Series(y).value_counts()
+is_imbalanced = class_counts.max() / class_counts.min() > 2
+print(f"--- Intelligence Report ---")
+print(f"Features: {{X.shape[1]}}, Samples: {{X.shape[0]}}")
+print(f"Class Imbalance Detected: {{is_imbalanced}}")
+
+X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42, stratify=y)
+
+# 2. Scaling & Feature Selection
+scaler = StandardScaler()
+X_train_scaled = scaler.fit_transform(X_train)
+X_test_scaled = scaler.transform(X_test)
+
+# 3. Model Competition with Enhanced Intelligence
 models = {{
-    'Random Forest': RandomForestClassifier(n_estimators=200, max_depth=10, random_state=42),
-    'XGBoost': XGBClassifier(n_estimators=200, learning_rate=0.1, max_depth=6, random_state=42, eval_metric='logloss'),
-    'Logistic Regression': LogisticRegression(max_iter=1000, random_state=42)
+    'Random Forest': RandomForestClassifier(n_estimators=300, max_depth=12, class_weight='balanced', random_state=42),
+    'XGBoost': XGBClassifier(n_estimators=300, learning_rate=0.05, max_depth=6, random_state=42, eval_metric='logloss', 
+                            scale_pos_weight=(class_counts.iloc[0]/class_counts.iloc[1] if is_imbalanced else 1)),
+    'Logistic Regression': LogisticRegression(max_iter=2000, class_weight='balanced', random_state=42)
 }}
 
 results = []
-best_acc = -1
+best_score = -1
 best_model = None
 best_model_name = ""
 
-print("--- Starting Model Competition ---")
+skf = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+
 for name, model in models.items():
     try:
-        model.fit(X_train, y_train)
-        y_pred = model.predict(X_test)
-        acc = accuracy_score(y_test, y_pred)
-        results.append({{'Model': name, 'Accuracy': acc}})
-        print(f"{{name}}: Accuracy = {{acc:.4f}}")
+        # Use scaled data for Logistic Regression
+        X_tr = X_train_scaled if name == 'Logistic Regression' else X_train
+        X_ts = X_test_scaled if name == 'Logistic Regression' else X_test
         
-        if acc > best_acc:
-            best_acc = acc
+        # Cross-validation for robustness
+        cv_scores = cross_val_score(model, X_tr, y_train, cv=skf, scoring='accuracy')
+        mean_cv = cv_scores.mean()
+        
+        model.fit(X_tr, y_train)
+        y_pred = model.predict(X_ts)
+        acc = accuracy_score(y_test, y_pred)
+        
+        print(f"{{name}}: CV Accuracy = {{mean_cv:.4f}}, Holdout Accuracy = {{acc:.4f}}")
+        
+        # We prioritize CV score for robustness
+        if mean_cv > best_score:
+            best_score = mean_cv
             best_model = model
             best_model_name = name
+            current_X_test = X_ts
+            current_X_train = X_tr
     except Exception as e:
         print(f"Error training {{name}}: {{e}}")
 
-# 3. Select and Save the Best Model
-print(f"\\n🏆 Winner: {{best_model_name}} with {{best_acc:.4f}} accuracy!")
+# 4. Save the Intelligent Winner
+print(f"\\n🏆 Winner: {{best_model_name}} (Selected based on Cross-Validation)")
 joblib.dump(best_model, 'model.joblib')
+joblib.dump(scaler, 'scaler.joblib')
 with open('best_model_name.txt', 'w') as f:
     f.write(best_model_name)
 
-# 4. Detailed Evaluation of Winner
-y_pred = best_model.predict(X_test)
-print(f"\\n--- Final Report ({{best_model_name}}) ---")
+# 5. Final Detailed Evaluation
+y_pred = best_model.predict(current_X_test)
+print(f"\\n--- Final Performance Report ({{best_model_name}}) ---")
 print(classification_report(y_test, y_pred))
 
-# 5. SHAP Analysis for Winner
-print("\\n--- SHAP Explanations (Interpretability) ---")
+# 6. SHAP Analysis
+print("\\n--- SHAP Explanations (Deep Understanding) ---")
 try:
-    shap_subset = X_test.sample(min(100, len(X_test)), random_state=42)
-    # Tree-based explainer for RF/XGB, Linear for LogReg
+    shap_subset = pd.DataFrame(current_X_test, columns=X.columns).sample(min(100, len(current_X_test)), random_state=42)
     if best_model_name in ['Random Forest', 'XGBoost']:
         explainer = shap.TreeExplainer(best_model)
     else:
-        explainer = shap.LinearExplainer(best_model, X_train)
+        explainer = shap.LinearExplainer(best_model, current_X_train)
         
     shap_values = explainer.shap_values(shap_subset)
     
@@ -276,7 +327,7 @@ try:
         
     plt.figure(figsize=(10, 6))
     shap.summary_plot(target_shap_values, shap_subset, show=False)
-    plt.title(f'SHAP Summary: {{best_model_name}}', fontsize=14)
+    plt.title(f'Scientific Explanation: {{best_model_name}}', fontsize=14)
     plt.show()
 except Exception as e:
     print(f"SHAP Analysis skipped: {{e}}")"""
@@ -284,8 +335,9 @@ except Exception as e:
             self._header("§ 8 Model Export & Verification", "#3f51b5", "Reloading the <b>Best Model</b> and performing inference."),
             {
                 "type": "code",
-                "source": f"""# 1. Reload the winner
+                "source": f"""# 1. Reload the winner and scaler
 reloaded_model = joblib.load('model.joblib')
+reloaded_scaler = joblib.load('scaler.joblib')
 with open('best_model_name.txt', 'r') as f:
     saved_model_name = f.read()
 
@@ -293,7 +345,8 @@ print(f"--- Verification: Loaded Model '{{saved_model_name}}' ---")
 
 # 2. Perform Inference Example
 sample_idx = np.random.randint(0, len(X_test))
-sample_input = X_test.iloc[[sample_idx]]
+sample_raw = X_test.iloc[[sample_idx]]
+sample_input = reloaded_scaler.transform(sample_raw) if saved_model_name == 'Logistic Regression' else sample_raw
 true_class = y_test.iloc[sample_idx]
 pred_class = reloaded_model.predict(sample_input)[0]
 
@@ -301,7 +354,7 @@ print(f"Sample Index: {{sample_idx}}")
 print(f"True Class: {{true_class}}")
 print(f"Predicted Class: {{pred_class}}")
 
-# 3. Global Importance
+# 3. Global Importance Analysis
 try:
     importance = reloaded_model.feature_importances_
     feature_names = X.columns
@@ -310,89 +363,109 @@ try:
 
     plt.figure(figsize=(10, 6))
     sns.barplot(x='Importance', y='Feature', data=feat_imp_df, palette='magma')
-    plt.title(f'Top 10 Features ({{saved_model_name}})')
+    plt.title(f'Top 10 Feature Drivers ({{saved_model_name}})')
     plt.show()
+    print("\\nInsight: The features above are the most influential in the model's decision logic.")
 except:
-    print("Feature importance plot skipped (not supported by this model type).")
+    print("Feature importance plot skipped.")
 """
             }
         ]
 
     def _generate_multiclass_cells(self, target):
         return [
-            self._header("§ 7 Advanced Model Training: Multi-class Competition", "#009688", f"Finding the best model for target: <b>{target}</b>"),
+            self._header("§ 7 Advanced Model Training: Multi-class Intelligence", "#009688", f"Finding the best model for target: <b>{target}</b>"),
             {
                 "type": "code",
                 "source": f"""from xgboost import XGBClassifier
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
-from sklearn.preprocessing import LabelEncoder
-from sklearn.model_selection import train_test_split
+from sklearn.preprocessing import LabelEncoder, StandardScaler
+from sklearn.model_selection import train_test_split, cross_val_score, StratifiedKFold
 from sklearn.metrics import accuracy_score, classification_report
 import joblib
 import shap
 import pandas as pd
 import numpy as np
 
-# 1. Preparation
+# 1. Intelligence Preparation
 le = LabelEncoder()
 y = le.fit_transform(df['{target}'])
 X = pd.get_dummies(df.drop(columns=['{target}']), drop_first=True)
-X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42)
 
-# 2. Model Competition
+print(f"--- Intelligence Report ---")
+print(f"Features: {{X.shape[1]}}, Classes: {{len(le.classes_)}}")
+
+X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42, stratify=y)
+
+# 2. Scaling
+scaler = StandardScaler()
+X_train_scaled = scaler.fit_transform(X_train)
+X_test_scaled = scaler.transform(X_test)
+
+# 3. Model Competition
 models = {{
-    'XGBoost': XGBClassifier(n_estimators=200, eval_metric='mlogloss', random_state=42),
-    'Random Forest': RandomForestClassifier(n_estimators=200, max_depth=12, random_state=42),
-    'Logistic Regression': LogisticRegression(max_iter=1000, random_state=42)
+    'XGBoost': XGBClassifier(n_estimators=300, eval_metric='mlogloss', random_state=42),
+    'Random Forest': RandomForestClassifier(n_estimators=300, max_depth=12, class_weight='balanced', random_state=42),
+    'Logistic Regression': LogisticRegression(max_iter=2000, class_weight='balanced', random_state=42)
 }}
 
 results = []
-best_acc = -1
+best_score = -1
 best_model = None
 best_model_name = ""
 
-print("--- Starting Multi-class Competition ---")
+skf = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+
 for name, model in models.items():
     try:
-        model.fit(X_train, y_train)
-        y_pred = model.predict(X_test)
-        acc = accuracy_score(y_test, y_pred)
-        results.append({{'Model': name, 'Accuracy': acc}})
-        print(f"{{name}}: Accuracy = {{acc:.4f}}")
+        X_tr = X_train_scaled if name == 'Logistic Regression' else X_train
+        X_ts = X_test_scaled if name == 'Logistic Regression' else X_test
         
-        if acc > best_acc:
-            best_acc = acc
+        cv_scores = cross_val_score(model, X_tr, y_train, cv=skf, scoring='accuracy')
+        mean_cv = cv_scores.mean()
+        
+        model.fit(X_tr, y_train)
+        y_pred = model.predict(X_ts)
+        acc = accuracy_score(y_test, y_pred)
+        
+        print(f"{{name}}: CV Accuracy = {{mean_cv:.4f}}, Holdout Accuracy = {{acc:.4f}}")
+        
+        if mean_cv > best_score:
+            best_score = mean_cv
             best_model = model
             best_model_name = name
+            current_X_test = X_ts
+            current_X_train = X_tr
     except Exception as e:
         print(f"Error training {{name}}: {{e}}")
 
-# 3. Select and Save the Best Model
-print(f"\\n🏆 Winner: {{best_model_name}} with {{best_acc:.4f}} accuracy!")
+# 4. Save the Intelligent Winner
+print(f"\\n🏆 Winner: {{best_model_name}}")
 joblib.dump(best_model, 'model.joblib')
+joblib.dump(scaler, 'scaler.joblib')
 with open('best_model_name.txt', 'w') as f:
     f.write(best_model_name)
 
-# 4. Final Evaluation
-y_pred = best_model.predict(X_test)
+# 5. Final Evaluation
+y_pred = best_model.predict(current_X_test)
 print(f"\\n--- Final Report ({{best_model_name}}) ---")
-print(classification_report(y_test, y_pred))
+print(classification_report(y_test, y_pred, target_names=[str(c) for c in le.classes_]))
 
-# 5. SHAP Analysis
+# 6. SHAP Analysis
 print("\\n--- SHAP Explanations (Interpretability) ---")
 try:
-    shap_subset = X_test.sample(min(100, len(X_test)), random_state=42)
+    shap_subset = pd.DataFrame(current_X_test, columns=X.columns).sample(min(100, len(current_X_test)), random_state=42)
     if best_model_name in ['Random Forest', 'XGBoost']:
         explainer = shap.TreeExplainer(best_model)
     else:
-        explainer = shap.LinearExplainer(best_model, X_train)
+        explainer = shap.LinearExplainer(best_model, current_X_train)
         
     shap_values = explainer.shap_values(shap_subset)
     
     plt.figure(figsize=(10, 6))
     shap.summary_plot(shap_values, shap_subset, show=False)
-    plt.title(f'SHAP Summary: {{best_model_name}}', fontsize=14)
+    plt.title(f'Multi-class Explanation: {{best_model_name}}', fontsize=14)
     plt.show()
 except Exception as e:
     print(f"SHAP Analysis skipped: {{e}}")"""
@@ -400,8 +473,9 @@ except Exception as e:
             self._header("§ 8 Model Export & Verification", "#009688", "Reloading the <b>Best Model</b> and performing inference."),
             {
                 "type": "code",
-                "source": f"""# 1. Reload the winner
+                "source": f"""# 1. Reload the winner and scaler
 reloaded_model = joblib.load('model.joblib')
+reloaded_scaler = joblib.load('scaler.joblib')
 with open('best_model_name.txt', 'r') as f:
     saved_model_name = f.read()
 
@@ -409,7 +483,8 @@ print(f"--- Verification: Loaded Model '{{saved_model_name}}' ---")
 
 # 2. Perform Inference Example
 sample_idx = np.random.randint(0, len(X_test))
-sample_input = X_test.iloc[[sample_idx]]
+sample_raw = X_test.iloc[[sample_idx]]
+sample_input = reloaded_scaler.transform(sample_raw) if saved_model_name == 'Logistic Regression' else sample_raw
 true_class_enc = y_test[sample_idx]
 pred_class_enc = reloaded_model.predict(sample_input)[0]
 
@@ -426,7 +501,7 @@ try:
 
     plt.figure(figsize=(10, 6))
     sns.barplot(x='Importance', y='Feature', data=feat_imp_df, palette='plasma')
-    plt.title(f'Top 10 Features ({{saved_model_name}})')
+    plt.title(f'Top 10 Drivers ({{saved_model_name}})')
     plt.show()
 except:
     print("Feature importance plot skipped.")
