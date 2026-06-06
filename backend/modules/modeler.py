@@ -75,74 +75,95 @@ class Modeler:
 
     def _generate_regression_cells(self, target):
         return [
-            self._header(" 7 Advanced Model Training: Regression", "#673ab7", f"Predicting continuous target: <b>{target}</b>"),
+            self._header("§ 7 Advanced Model Training: Regression Competition", "#673ab7", f"Finding the best regressor for target: <b>{target}</b>"),
             {
                 "type": "markdown",
-                "source": "### **Advanced Regression Analysis**\n"
-                          "Using **XGBoost** with automated feature importance and error analysis."
+                "source": "### **Multi-Model Regression Competition**\n"
+                          "We compare several regression algorithms to find the one with the lowest error and highest R² score."
             },
             {
                 "type": "code",
-                "source": f"""from xgboost import XGBRegressor, plot_importance
+                "source": f"""from xgboost import XGBRegressor
+from sklearn.ensemble import RandomForestRegressor
+from sklearn.linear_model import Ridge, Lasso
 from sklearn.model_selection import train_test_split
 from sklearn.metrics import mean_squared_error, r2_score, mean_absolute_error
 import joblib
 import shap
+import pandas as pd
+import numpy as np
 
-# 1. Feature Engineering
+# 1. Preparation
 X = pd.get_dummies(df.drop(columns=['{target}']), drop_first=True)
 y = df['{target}']
 X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42)
 
-# 2. Advanced Training
-model = XGBRegressor(n_estimators=1000, learning_rate=0.05, max_depth=6, n_jobs=-1)
-model.fit(X_train, y_train, eval_set=[(X_test, y_test)], verbose=False)
+# 2. Model Competition
+models = {{
+    'XGBoost': XGBRegressor(n_estimators=500, learning_rate=0.05, max_depth=6, random_state=42),
+    'Random Forest': RandomForestRegressor(n_estimators=200, max_depth=10, random_state=42),
+    'Ridge Regression': Ridge(alpha=1.0),
+    'Lasso Regression': Lasso(alpha=0.1)
+}}
 
-# 3. Comprehensive Evaluation
-y_pred = model.predict(X_test)
-print(f"--- Model Metrics ---")
-print(f"R² Score: {{r2_score(y_test, y_pred):.4f}}")
+best_r2 = -np.inf
+best_model = None
+best_model_name = ""
+
+print("--- Starting Regression Competition ---")
+for name, model in models.items():
+    try:
+        model.fit(X_train, y_train)
+        y_pred = model.predict(X_test)
+        r2 = r2_score(y_test, y_pred)
+        print(f"{{name}}: R² Score = {{r2:.4f}}")
+        
+        if r2 > best_r2:
+            best_r2 = r2
+            best_model = model
+            best_model_name = name
+    except Exception as e:
+        print(f"Error training {{name}}: {{e}}")
+
+# 3. Save the Winner
+print(f"\\n🏆 Winner: {{best_model_name}} with R² = {{best_r2:.4f}}!")
+joblib.dump(best_model, 'model.joblib')
+with open('best_model_name.txt', 'w') as f:
+    f.write(best_model_name)
+
+# 4. Final Evaluation
+y_pred = best_model.predict(X_test)
+print(f"\\n--- Final Metrics ({{best_model_name}}) ---")
 print(f"MAE: {{mean_absolute_error(y_test, y_pred):.4f}}")
 print(f"RMSE: {{np.sqrt(mean_squared_error(y_test, y_pred)):.4f}}")
 
-# 4. Feature Importance
-plt.figure(figsize=(10, 8))
-plot_importance(model, max_num_features=10)
-plt.title('XGBoost Feature Importance (Weight)')
-plt.show()
-
-# 5. SHAP Analysis (Scientific Explainability)
+# 5. SHAP Analysis
 print("\\n--- SHAP Explanations (Interpretability) ---")
 try:
-    # Use a subset for speed in background execution
     shap_subset = X_test.sample(min(100, len(X_test)), random_state=42)
-    explainer = shap.TreeExplainer(model)
+    if best_model_name in ['XGBoost', 'Random Forest']:
+        explainer = shap.TreeExplainer(best_model)
+    else:
+        explainer = shap.LinearExplainer(best_model, X_train)
+        
     shap_values = explainer.shap_values(shap_subset)
     
-    # Summary Plot
     plt.figure(figsize=(10, 6))
     shap.summary_plot(shap_values, shap_subset, show=False)
-    plt.title('SHAP Summary Plot: Feature Impact on Model Output', fontsize=14)
+    plt.title(f'SHAP Summary: {{best_model_name}}', fontsize=14)
     plt.show()
-    
-    # Feature Importance (Bar)
-    plt.figure(figsize=(10, 6))
-    shap.summary_plot(shap_values, shap_subset, plot_type="bar", show=False)
-    plt.title('Global Feature Importance (SHAP)', fontsize=14)
-    plt.show()
-    
-    print("Scientific Insight: SHAP values quantify the contribution of each feature to the final prediction. "
-          "The summary plot (beeswarm) shows how high and low values of a feature impact the prediction direction.")
 except Exception as e:
-    print(f"SHAP Analysis skipped: {e}")
-
-joblib.dump(model, 'model.joblib')"""
+    print(f"SHAP Analysis skipped: {{e}}")"""
             },
-            self._header("§ 8 Model Export & Verification", "#673ab7", "Reloading the model and performing inference analysis."),
+            self._header("§ 8 Model Export & Verification", "#673ab7", "Reloading the <b>Best Model</b> and performing inference."),
             {
                 "type": "code",
-                "source": f"""# 1. Reload the model
+                "source": f"""# 1. Reload the winner
 reloaded_model = joblib.load('model.joblib')
+with open('best_model_name.txt', 'r') as f:
+    saved_model_name = f.read()
+
+print(f"--- Verification: Loaded Model '{{saved_model_name}}' ---")
 
 # 2. Perform Inference Example
 sample_idx = np.random.randint(0, len(X_test))
@@ -150,177 +171,241 @@ sample_input = X_test.iloc[[sample_idx]]
 true_value = y_test.iloc[sample_idx]
 pred_value = reloaded_model.predict(sample_input)[0]
 
-print(f"--- Inference Verification ---")
 print(f"Sample Index: {{sample_idx}}")
 print(f"True Value: {{true_value:.4f}}")
 print(f"Predicted Value: {{pred_value:.4f}}")
-print(f"Prediction Error: {{abs(true_value - pred_value):.4f}}")
+print(f"Error: {{abs(true_value - pred_value):.4f}}")
 
-# 3. Feature Importance Analysis
-importance = reloaded_model.feature_importances_
-feature_names = X.columns
-feat_imp_df = pd.DataFrame({{'Feature': feature_names, 'Importance': importance}})
-feat_imp_df = feat_imp_df.sort_values(by='Importance', ascending=False).head(10)
+# 3. Global Importance
+try:
+    importance = reloaded_model.feature_importances_
+    feature_names = X.columns
+    feat_imp_df = pd.DataFrame({{'Feature': feature_names, 'Importance': importance}})
+    feat_imp_df = feat_imp_df.sort_values(by='Importance', ascending=False).head(10)
 
-plt.figure(figsize=(10, 6))
-sns.barplot(x='Importance', y='Feature', data=feat_imp_df, palette='viridis')
-plt.title('Reloaded Model: Top 10 Feature Importances')
-plt.show()
-
-print("\\nAnalysis: The plot above shows which features the model relies on most for its predictions.")
+    plt.figure(figsize=(10, 6))
+    sns.barplot(x='Importance', y='Feature', data=feat_imp_df, palette='viridis')
+    plt.title(f'Top 10 Features ({{saved_model_name}})')
+    plt.show()
+except:
+    print("Feature importance plot skipped.")
 """
             }
         ]
 
     def _generate_binary_classification_cells(self, target):
         return [
-            self._header("§ 7 Advanced Model Training: Binary Classification", "#3f51b5", f"Predicting binary target: <b>{target}</b>"),
+            self._header("§ 7 Advanced Model Training: Classification Competition", "#3f51b5", f"Finding the best model for target: <b>{target}</b>"),
             {
                 "type": "markdown",
-                "source": "### **Advanced Classification Analysis**\n"
-                          "Using **Random Forest** with detailed performance metrics and ROC analysis."
+                "source": "### **Multi-Model Competition**\n"
+                          "We evaluate multiple classification algorithms to identify the most accurate predictor for this dataset."
             },
             {
                 "type": "code",
                 "source": f"""from sklearn.ensemble import RandomForestClassifier
+from xgboost import XGBClassifier
+from sklearn.linear_model import LogisticRegression
 from sklearn.model_selection import train_test_split
-from sklearn.metrics import accuracy_score, classification_report, confusion_matrix, roc_auc_score, RocCurveDisplay
+from sklearn.metrics import accuracy_score, classification_report, roc_auc_score
 import joblib
 import shap
+import pandas as pd
+import numpy as np
 
 # 1. Preparation
 X = pd.get_dummies(df.drop(columns=['{target}']), drop_first=True)
 y = df['{target}']
 X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42)
 
-# 2. Training
-model = RandomForestClassifier(n_estimators=200, max_depth=10, random_state=42, n_jobs=-1)
-model.fit(X_train, y_train)
+# 2. Model Competition
+models = {{
+    'Random Forest': RandomForestClassifier(n_estimators=200, max_depth=10, random_state=42),
+    'XGBoost': XGBClassifier(n_estimators=200, learning_rate=0.1, max_depth=6, random_state=42, eval_metric='logloss'),
+    'Logistic Regression': LogisticRegression(max_iter=1000, random_state=42)
+}}
 
-# 3. Evaluation
-y_pred = model.predict(X_test)
-y_prob = model.predict_proba(X_test)[:, 1]
+results = []
+best_acc = -1
+best_model = None
+best_model_name = ""
 
-print(f"Accuracy: {{accuracy_score(y_test, y_pred):.4f}}")
-print(f"ROC-AUC: {{roc_auc_score(y_test, y_prob):.4f}}")
-print("\\nClassification Report:\\n", classification_report(y_test, y_pred))
+print("--- Starting Model Competition ---")
+for name, model in models.items():
+    try:
+        model.fit(X_train, y_train)
+        y_pred = model.predict(X_test)
+        acc = accuracy_score(y_test, y_pred)
+        results.append({{'Model': name, 'Accuracy': acc}})
+        print(f"{{name}}: Accuracy = {{acc:.4f}}")
+        
+        if acc > best_acc:
+            best_acc = acc
+            best_model = model
+            best_model_name = name
+    except Exception as e:
+        print(f"Error training {{name}}: {{e}}")
 
-# 4. SHAP Analysis (Scientific Explainability)
+# 3. Select and Save the Best Model
+print(f"\\n🏆 Winner: {{best_model_name}} with {{best_acc:.4f}} accuracy!")
+joblib.dump(best_model, 'model.joblib')
+with open('best_model_name.txt', 'w') as f:
+    f.write(best_model_name)
+
+# 4. Detailed Evaluation of Winner
+y_pred = best_model.predict(X_test)
+print(f"\\n--- Final Report ({{best_model_name}}) ---")
+print(classification_report(y_test, y_pred))
+
+# 5. SHAP Analysis for Winner
 print("\\n--- SHAP Explanations (Interpretability) ---")
 try:
-    # Use a subset for speed
     shap_subset = X_test.sample(min(100, len(X_test)), random_state=42)
-    explainer = shap.TreeExplainer(model)
-    # For binary classification, shap_values[1] is the positive class impact
+    # Tree-based explainer for RF/XGB, Linear for LogReg
+    if best_model_name in ['Random Forest', 'XGBoost']:
+        explainer = shap.TreeExplainer(best_model)
+    else:
+        explainer = shap.LinearExplainer(best_model, X_train)
+        
     shap_values = explainer.shap_values(shap_subset)
     
-    # Handle both list and array outputs from shap_values
     if isinstance(shap_values, list):
-        target_shap_values = shap_values[1]
+        target_shap_values = shap_values[1] if len(shap_values) > 1 else shap_values[0]
     else:
         target_shap_values = shap_values
         
     plt.figure(figsize=(10, 6))
     shap.summary_plot(target_shap_values, shap_subset, show=False)
-    plt.title('SHAP Summary Plot: Feature Impact on Classification', fontsize=14)
+    plt.title(f'SHAP Summary: {{best_model_name}}', fontsize=14)
     plt.show()
-
-    plt.figure(figsize=(10, 6))
-    shap.summary_plot(target_shap_values, shap_subset, plot_type="bar", show=False)
-    plt.title('Global Feature Importance (SHAP)', fontsize=14)
-    plt.show()
-
-    print("Scientific Insight: The SHAP summary plot shows the distribution of the impacts each feature has on the model output. "
-          "Color represents the feature value (red high, blue low).")
 except Exception as e:
-    print(f"SHAP Analysis skipped: {e}")
-
-joblib.dump(model, 'model.joblib')"""
+    print(f"SHAP Analysis skipped: {{e}}")"""
             },
-            self._header("§ 8 Model Export & Verification", "#3f51b5", "Reloading the model and performing inference analysis."),
+            self._header("§ 8 Model Export & Verification", "#3f51b5", "Reloading the <b>Best Model</b> and performing inference."),
             {
                 "type": "code",
-                "source": f"""# 1. Reload the model
+                "source": f"""# 1. Reload the winner
 reloaded_model = joblib.load('model.joblib')
+with open('best_model_name.txt', 'r') as f:
+    saved_model_name = f.read()
+
+print(f"--- Verification: Loaded Model '{{saved_model_name}}' ---")
 
 # 2. Perform Inference Example
 sample_idx = np.random.randint(0, len(X_test))
 sample_input = X_test.iloc[[sample_idx]]
 true_class = y_test.iloc[sample_idx]
 pred_class = reloaded_model.predict(sample_input)[0]
-pred_prob = reloaded_model.predict_proba(sample_input)[0]
 
-print(f"--- Inference Verification ---")
 print(f"Sample Index: {{sample_idx}}")
 print(f"True Class: {{true_class}}")
 print(f"Predicted Class: {{pred_class}}")
-print(f"Confidence (Probabilities): {{pred_prob}}")
 
-# 3. Feature Importance Analysis
-importance = reloaded_model.feature_importances_
-feature_names = X.columns
-feat_imp_df = pd.DataFrame({{'Feature': feature_names, 'Importance': importance}})
-feat_imp_df = feat_imp_df.sort_values(by='Importance', ascending=False).head(10)
+# 3. Global Importance
+try:
+    importance = reloaded_model.feature_importances_
+    feature_names = X.columns
+    feat_imp_df = pd.DataFrame({{'Feature': feature_names, 'Importance': importance}})
+    feat_imp_df = feat_imp_df.sort_values(by='Importance', ascending=False).head(10)
 
-plt.figure(figsize=(10, 6))
-sns.barplot(x='Importance', y='Feature', data=feat_imp_df, palette='magma')
-plt.title('Reloaded Model: Top 10 Feature Importances')
-plt.show()
-
-print("\\nAnalysis: High-importance features contribute significantly to the decision-making process of the classifier.")
+    plt.figure(figsize=(10, 6))
+    sns.barplot(x='Importance', y='Feature', data=feat_imp_df, palette='magma')
+    plt.title(f'Top 10 Features ({{saved_model_name}})')
+    plt.show()
+except:
+    print("Feature importance plot skipped (not supported by this model type).")
 """
             }
         ]
 
     def _generate_multiclass_cells(self, target):
         return [
-            self._header("§ 7 Advanced Model Training: Multi-class", "#009688", f"Predicting multi-category target: <b>{target}</b>"),
+            self._header("§ 7 Advanced Model Training: Multi-class Competition", "#009688", f"Finding the best model for target: <b>{target}</b>"),
             {
                 "type": "code",
                 "source": f"""from xgboost import XGBClassifier
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.linear_model import LogisticRegression
 from sklearn.preprocessing import LabelEncoder
 from sklearn.model_selection import train_test_split
-from sklearn.metrics import accuracy_score, classification_report, confusion_matrix
+from sklearn.metrics import accuracy_score, classification_report
 import joblib
 import shap
+import pandas as pd
+import numpy as np
 
+# 1. Preparation
 le = LabelEncoder()
 y = le.fit_transform(df['{target}'])
 X = pd.get_dummies(df.drop(columns=['{target}']), drop_first=True)
 X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42)
 
-model = XGBClassifier(n_estimators=200, use_label_encoder=False, eval_metric='mlogloss')
-model.fit(X_train, y_train)
+# 2. Model Competition
+models = {{
+    'XGBoost': XGBClassifier(n_estimators=200, eval_metric='mlogloss', random_state=42),
+    'Random Forest': RandomForestClassifier(n_estimators=200, max_depth=12, random_state=42),
+    'Logistic Regression': LogisticRegression(max_iter=1000, random_state=42)
+}}
 
-y_pred = model.predict(X_test)
-print(f"Multi-class Accuracy: {{accuracy_score(y_test, y_pred):.4f}}")
-print("\\nDetailed Report:\\n", classification_report(y_test, y_pred))
+results = []
+best_acc = -1
+best_model = None
+best_model_name = ""
 
-# 4. SHAP Analysis (Scientific Explainability)
+print("--- Starting Multi-class Competition ---")
+for name, model in models.items():
+    try:
+        model.fit(X_train, y_train)
+        y_pred = model.predict(X_test)
+        acc = accuracy_score(y_test, y_pred)
+        results.append({{'Model': name, 'Accuracy': acc}})
+        print(f"{{name}}: Accuracy = {{acc:.4f}}")
+        
+        if acc > best_acc:
+            best_acc = acc
+            best_model = model
+            best_model_name = name
+    except Exception as e:
+        print(f"Error training {{name}}: {{e}}")
+
+# 3. Select and Save the Best Model
+print(f"\\n🏆 Winner: {{best_model_name}} with {{best_acc:.4f}} accuracy!")
+joblib.dump(best_model, 'model.joblib')
+with open('best_model_name.txt', 'w') as f:
+    f.write(best_model_name)
+
+# 4. Final Evaluation
+y_pred = best_model.predict(X_test)
+print(f"\\n--- Final Report ({{best_model_name}}) ---")
+print(classification_report(y_test, y_pred))
+
+# 5. SHAP Analysis
 print("\\n--- SHAP Explanations (Interpretability) ---")
 try:
     shap_subset = X_test.sample(min(100, len(X_test)), random_state=42)
-    explainer = shap.TreeExplainer(model)
+    if best_model_name in ['Random Forest', 'XGBoost']:
+        explainer = shap.TreeExplainer(best_model)
+    else:
+        explainer = shap.LinearExplainer(best_model, X_train)
+        
     shap_values = explainer.shap_values(shap_subset)
     
-    # Summary Plot for Multi-class
     plt.figure(figsize=(10, 6))
     shap.summary_plot(shap_values, shap_subset, show=False)
-    plt.title('SHAP Summary Plot: Multi-class Feature Impact', fontsize=14)
+    plt.title(f'SHAP Summary: {{best_model_name}}', fontsize=14)
     plt.show()
-    
-    print("Scientific Insight: For multi-class models, SHAP values are calculated for each class. "
-          "The plot above shows the average impact of each feature across all classes.")
 except Exception as e:
-    print(f"SHAP Analysis skipped: {e}")
-
-joblib.dump(model, 'model.joblib')"""
+    print(f"SHAP Analysis skipped: {{e}}")"""
             },
-            self._header("§ 8 Model Export & Verification", "#009688", "Reloading the model and performing inference analysis."),
+            self._header("§ 8 Model Export & Verification", "#009688", "Reloading the <b>Best Model</b> and performing inference."),
             {
                 "type": "code",
-                "source": f"""# 1. Reload the model
+                "source": f"""# 1. Reload the winner
 reloaded_model = joblib.load('model.joblib')
+with open('best_model_name.txt', 'r') as f:
+    saved_model_name = f.read()
+
+print(f"--- Verification: Loaded Model '{{saved_model_name}}' ---")
 
 # 2. Perform Inference Example
 sample_idx = np.random.randint(0, len(X_test))
@@ -328,23 +413,23 @@ sample_input = X_test.iloc[[sample_idx]]
 true_class_enc = y_test[sample_idx]
 pred_class_enc = reloaded_model.predict(sample_input)[0]
 
-print(f"--- Inference Verification ---")
 print(f"Sample Index: {{sample_idx}}")
 print(f"True Class (Encoded): {{true_class_enc}}")
 print(f"Predicted Class (Encoded): {{pred_class_enc}}")
 
-# 3. Feature Importance Analysis
-importance = reloaded_model.feature_importances_
-feature_names = X.columns
-feat_imp_df = pd.DataFrame({{'Feature': feature_names, 'Importance': importance}})
-feat_imp_df = feat_imp_df.sort_values(by='Importance', ascending=False).head(10)
+# 3. Global Importance
+try:
+    importance = reloaded_model.feature_importances_
+    feature_names = X.columns
+    feat_imp_df = pd.DataFrame({{'Feature': feature_names, 'Importance': importance}})
+    feat_imp_df = feat_imp_df.sort_values(by='Importance', ascending=False).head(10)
 
-plt.figure(figsize=(10, 6))
-sns.barplot(x='Importance', y='Feature', data=feat_imp_df, palette='plasma')
-plt.title('Reloaded Model: Top 10 Feature Importances')
-plt.show()
-
-print("\\nAnalysis: The model's predictive power is driven by the features shown above.")
+    plt.figure(figsize=(10, 6))
+    sns.barplot(x='Importance', y='Feature', data=feat_imp_df, palette='plasma')
+    plt.title(f'Top 10 Features ({{saved_model_name}})')
+    plt.show()
+except:
+    print("Feature importance plot skipped.")
 """
             }
         ]
