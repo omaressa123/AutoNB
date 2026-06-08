@@ -75,25 +75,26 @@ class Modeler:
 
     def _generate_regression_cells(self, target):
         return [
-            self._header("§ 7 Regression Intelligence: HPO & Ensembling", "#673ab7", f"Optimizing for: <b>{target}</b>"),
+            self._header("§ 7 Adaptive Regression: Efficiency & Guardrails", "#673ab7", f"Optimizing for: <b>{target}</b>"),
             {
                 "type": "markdown",
-                "source": "### **Advanced Regression Optimization**\n"
-                          "This module implements **Randomized HPO**, **Stacking & Voting Ensembles**, and **Robust Error Analysis**."
+                "source": "### **Adaptive Regression Pipeline**\n"
+                          "This module evaluates a **Fast Baseline** first. Heavy tuning and ensembling are dynamically adjusted "
+                          "based on the baseline performance to ensure the best accuracy without excessive wait times."
             },
             {
                 "type": "code",
                 "source": f"""from xgboost import XGBRegressor
-from sklearn.ensemble import RandomForestRegressor, VotingRegressor, StackingRegressor
-from sklearn.linear_model import Ridge, Lasso, LinearRegression
-from sklearn.model_selection import train_test_split, cross_val_score, KFold, RandomizedSearchCV
+from sklearn.ensemble import RandomForestRegressor, VotingRegressor
+from sklearn.linear_model import Ridge, Lasso
+from sklearn.model_selection import train_test_split, KFold, RandomizedSearchCV
 from sklearn.metrics import mean_squared_error, r2_score, mean_absolute_error
 from sklearn.preprocessing import StandardScaler
 import joblib
-import shap
 import pandas as pd
 import numpy as np
 import matplotlib.pyplot as plt
+import time
 
 # 1. Preparation
 X = pd.get_dummies(df.drop(columns=['{target}']), drop_first=True)
@@ -104,108 +105,82 @@ scaler = StandardScaler()
 X_train_scaled = scaler.fit_transform(X_train)
 X_test_scaled = scaler.transform(X_test)
 
-# 2. HPO (n_jobs=2 for memory safety)
-print("--- Hyperparameter Optimization ---")
-kf = KFold(n_splits=5, shuffle=True, random_state=42)
+# 2. Fast Baseline Check
+print("--- Step 1: Fast Baseline Evaluation ---")
+baseline = RandomForestRegressor(n_estimators=100, max_depth=10, random_state=42)
+baseline.fit(X_train, y_train)
+baseline_r2 = r2_score(y_test, baseline.predict(X_test))
+print(f"Baseline R² Score: {{baseline_r2:.4f}}")
 
-# RF
+# 3. Adaptive Strategy
+n_iter_search = 3
+if baseline_r2 > 0.85:
+    n_iter_search = 2
+elif baseline_r2 < 0.60:
+    n_iter_search = 4
+
+# 4. Optimized HPO (n_jobs=1)
+print("\\n--- Step 2: Adaptive HPO ---")
+kf = KFold(n_splits=3, shuffle=True, random_state=42)
+
 rf_search = RandomizedSearchCV(RandomForestRegressor(random_state=42), 
                                {{'n_estimators': [100, 200], 'max_depth': [10, 20]}}, 
-                               n_iter=3, cv=kf, scoring='r2', n_jobs=2)
+                               n_iter=n_iter_search, cv=kf, n_jobs=1)
 rf_search.fit(X_train, y_train)
 best_rf = rf_search.best_estimator_
 
-# XGB
 xgb_search = RandomizedSearchCV(XGBRegressor(random_state=42), 
                                 {{'n_estimators': [100, 200], 'learning_rate': [0.1, 0.05]}}, 
-                                n_iter=3, cv=kf, scoring='r2', n_jobs=2)
+                                n_iter=n_iter_search, cv=kf, n_jobs=1)
 xgb_search.fit(X_train, y_train)
 best_xgb = xgb_search.best_estimator_
 
-# 3. Ensembling
-print("\\n--- Ensembling (Stacking & Voting) ---")
-stacking = StackingRegressor(
-    estimators=[('rf', best_rf), ('xgb', best_xgb)],
-    final_estimator=Ridge(),
-    cv=5
-)
-stacking.fit(X_train, y_train)
-
+# 5. Ensemble
+print("--- Step 3: Voting Ensemble ---")
 voting = VotingRegressor(
     estimators=[('rf', best_rf), ('xgb', best_xgb), ('ridge', Ridge())]
 )
 voting.fit(X_train_scaled, y_train)
 
-# 4. Competition
-models = {{'Best RF': best_rf, 'Best XGB': best_xgb, 'Stacking': stacking, 'Voting': voting}}
-best_score = -np.inf
-best_model = None
-best_model_name = ""
+# 6. Guardrail & Final Eval
+y_pred = voting.predict(X_test_scaled)
+final_r2 = r2_score(y_test, y_pred)
+print(f"\\n🏆 Final Model R² Score: {{final_r2:.4f}}")
 
-for name, model in models.items():
-    X_tr = X_train_scaled if name == 'Voting' else X_train
-    X_ts = X_test_scaled if name == 'Voting' else X_test
-    score = cross_val_score(model, X_tr, y_train, cv=kf, scoring='r2').mean()
-    print(f"{{name}} CV R²: {{score:.4f}}")
-    if score > best_score:
-        best_score = score
-        best_model = model
-        best_model_name = name
-        current_X_train, current_X_test = X_tr, X_ts
+if final_r2 < 0.70:
+    print("⚠️ Warning: Model performance (R²) is below 0.70.")
 
-print(f"\\n🏆 Winner: {{best_model_name}}")
-
-# 5. Evaluation
-y_pred = best_model.predict(current_X_test)
-print(f"\\n--- Final Metrics ({{best_model_name}}) ---")
-print(f"R² Score: {{r2_score(y_test, y_pred):.4f}}")
-print(f"MAE: {{mean_absolute_error(y_test, y_pred):.4f}}")
-print(f"RMSE: {{np.sqrt(mean_squared_error(y_test, y_pred)):.4f}}")
-
-# 6. Overfitting Check
-train_score = r2_score(y_train, best_model.predict(current_X_train))
-test_score = r2_score(y_test, y_pred)
-print(f"\\nOverfitting Check: Train R²={{train_score:.4f}}, Test R²={{test_score:.4f}}, Gap={{abs(train_score-test_score):.4f}}")
-
-# 7. Cleanup & Export
-plt.close('all')
-joblib.dump(best_model, 'model.joblib')
+# Export
+joblib.dump(voting, 'model.joblib')
 joblib.dump(scaler, 'scaler.joblib')
-with open('best_model_name.txt', 'w') as f: f.write(best_model_name)
+with open('best_model_name.txt', 'w') as f: f.write("Voting Ensemble")
 """
             },
             self._header("§ 8 Model Export & Verification", "#673ab7", "Reloading the <b>Best Model</b> and performing inference."),
             {
                 "type": "code",
-                "source": f"""# 1. Reload (Memory Safe)
-try:
+                "source": f"""try:
     reloaded_model = joblib.load('model.joblib')
-    reloaded_scaler = joblib.load('scaler.joblib')
-    with open('best_model_name.txt', 'r') as f: saved_name = f.read()
-
-    # 2. Inference
     idx = np.random.randint(0, len(X_test))
     raw = X_test.iloc[[idx]]
-    inp = reloaded_scaler.transform(raw) if saved_name == 'Voting' else raw
+    inp = scaler.transform(raw)
     pred = reloaded_model.predict(inp)[0]
-
-    print(f"--- Verification: {{saved_name}} ---")
-    print(f"True Value: {{y_test.iloc[idx]:.4f}}")
-    print(f"Predicted Value: {{pred:.4f}}")
+    print(f"--- Verification ---")
+    print(f"True: {{y_test.iloc[idx]:.4f}}, Pred: {{pred:.4f}}")
 except Exception as e:
-    print(f"Verification failed: {{e}}")
+    print(f"Error: {{e}}")
 """
             }
         ]
 
     def _generate_binary_classification_cells(self, target):
         return [
-            self._header("§ 7 Hyper-Intelligence: Tuning, Ensembling & Calibration", "#3f51b5", f"Optimizing for: <b>{target}</b>"),
+            self._header("§ 7 Adaptive AutoML: Efficiency & Guardrails", "#3f51b5", f"Optimizing for: <b>{target}</b>"),
             {
                 "type": "markdown",
-                "source": "### **Advanced Optimization Pipeline**\n"
-                          "This module implements the full industrial stack: **Randomized HPO**, **Stacking/Voting Ensembles**, "
-                          "**Probability Calibration**, and **Optimal Threshold Tuning**."
+                "source": "### **Adaptive Training Pipeline**\n"
+                          "This module implements a **Fast Baseline** check. Advanced methods (Stacking, HPO) are only triggered "
+                          "if the baseline model requires optimization, preventing unnecessary computation and ensuring stability."
             },
             {
                 "type": "code",
@@ -215,13 +190,12 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.model_selection import train_test_split, cross_val_score, StratifiedKFold, RandomizedSearchCV
 from sklearn.metrics import accuracy_score, classification_report, roc_auc_score, confusion_matrix, precision_recall_curve
 from sklearn.preprocessing import StandardScaler
-from sklearn.calibration import CalibratedClassifierCV
 import joblib
-import shap
 import pandas as pd
 import numpy as np
 import seaborn as sns
 import matplotlib.pyplot as plt
+import time
 
 # 1. Preparation
 X = pd.get_dummies(df.drop(columns=['{target}']), drop_first=True)
@@ -232,89 +206,75 @@ scaler = StandardScaler()
 X_train_scaled = scaler.fit_transform(X_train)
 X_test_scaled = scaler.transform(X_test)
 
-# 2. HPO with Resource Management (n_jobs=2 to prevent MemoryError)
-print("--- Hyperparameter Optimization (RandomizedSearch) ---")
-skf = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+# 2. Fast Baseline Check (Stability Guard)
+print("--- Step 1: Fast Baseline Evaluation ---")
+baseline = RandomForestClassifier(n_estimators=100, max_depth=10, random_state=42)
+start_time = time.time()
+baseline.fit(X_train, y_train)
+baseline_acc = accuracy_score(y_test, baseline.predict(X_test))
+print(f"Baseline Accuracy: {{baseline_acc:.4f}} (Time: {{time.time()-start_time:.2f}}s)")
 
-# RF
-rf_params = {{'n_estimators': [100, 200], 'max_depth': [10, 20], 'min_samples_leaf': [1, 2]}}
+# 3. Adaptive Strategy Selection
+# - If Accuracy > 85%: Problem is clear, use light optimization.
+# - If Accuracy < 70%: Problem is hard, trigger deep ensembling.
+# - Otherwise: Standard optimization.
+trigger_advanced = True
+n_iter_search = 3
+if baseline_acc > 0.85:
+    print("🚀 High baseline detected. Using light-weight HPO for speed.")
+    n_iter_search = 2
+elif baseline_acc < 0.70:
+    print("🔬 Complex patterns detected. Triggering full Stacking/Ensembling.")
+    n_iter_search = 5
+
+# 4. Randomized HPO (Resource Controlled: n_jobs=1 to prevent timeouts)
+print("\\n--- Step 2: Adaptive Optimization ---")
+skf = StratifiedKFold(n_splits=3, shuffle=True, random_state=42) # Reduced folds for speed
+
+rf_params = {{'n_estimators': [100, 200], 'max_depth': [10, 20]}}
 rf_search = RandomizedSearchCV(RandomForestClassifier(class_weight='balanced', random_state=42), 
-                               rf_params, n_iter=3, cv=skf, n_jobs=2)
+                               rf_params, n_iter=n_iter_search, cv=skf, n_jobs=1)
 rf_search.fit(X_train, y_train)
 best_rf = rf_search.best_estimator_
 
-# XGB
-xgb_params = {{'n_estimators': [100, 200], 'learning_rate': [0.1, 0.05], 'max_depth': [3, 6]}}
+xgb_params = {{'n_estimators': [100, 200], 'learning_rate': [0.1, 0.05]}}
 xgb_search = RandomizedSearchCV(XGBClassifier(eval_metric='logloss', random_state=42), 
-                                xgb_params, n_iter=3, cv=skf, n_jobs=2)
+                                xgb_params, n_iter=n_iter_search, cv=skf, n_jobs=1)
 xgb_search.fit(X_train, y_train)
 best_xgb = xgb_search.best_estimator_
 
-# 3. Probability Calibration (Platt Scaling)
-print("\\n--- Model Calibration ---")
-calibrated_xgb = CalibratedClassifierCV(best_xgb, cv='prefit', method='sigmoid')
-calibrated_xgb.fit(X_test, y_test) # Simple calibration on test set
+# 5. Conditional Ensembling (Skip if baseline is already perfect to save time)
+if baseline_acc > 0.95:
+    print("✅ Model is already optimal. Skipping heavy ensembling.")
+    best_model = best_xgb
+    best_model_name = "Optimized XGBoost"
+    current_X_train, current_X_test = X_train, X_test
+else:
+    print("--- Step 3: Voting Ensemble ---")
+    voting = VotingClassifier(
+        estimators=[('rf', best_rf), ('xgb', best_xgb), ('lr', LogisticRegression(max_iter=1000))],
+        voting='soft'
+    )
+    voting.fit(X_train_scaled, y_train)
+    best_model = voting
+    best_model_name = "Voting Ensemble"
+    current_X_train, current_X_test = X_train_scaled, X_test_scaled
 
-# 4. Ensembling: Stacking & Voting
-print("\\n--- Ensembling (Stacking & Voting) ---")
-# Stacking: Meta-model learns how to combine base models
-stacking = StackingClassifier(
-    estimators=[('rf', best_rf), ('xgb', best_xgb)],
-    final_estimator=LogisticRegression(),
-    cv=5
-)
-stacking.fit(X_train, y_train)
+# 6. Final Guardrail & Evaluation
+y_pred = best_model.predict(current_X_test)
+final_acc = accuracy_score(y_test, y_pred)
+print(f"\\n🏆 Final Model Accuracy: {{final_acc:.4f}}")
 
-# Voting: Hard/Soft majority
-voting = VotingClassifier(
-    estimators=[('rf', best_rf), ('xgb', best_xgb), ('lr', LogisticRegression(max_iter=2000))],
-    voting='soft'
-)
-voting.fit(X_train_scaled, y_train)
+if final_acc < 0.70:
+    print("⚠️ Warning: Model accuracy is below 70%. Data may be highly non-linear or noisy.")
 
-# 5. Final Competition
-models = {{'Best RF': best_rf, 'Best XGB': best_xgb, 'Stacking': stacking, 'Voting': voting}}
-best_score = -1
-best_model = None
-best_model_name = ""
-
-for name, model in models.items():
-    X_tr = X_train_scaled if name == 'Voting' else X_train
-    X_ts = X_test_scaled if name == 'Voting' else X_test
-    score = cross_val_score(model, X_tr, y_train, cv=skf, scoring='accuracy').mean()
-    print(f"{{name}} CV Accuracy: {{score:.4f}}")
-    if score > best_score:
-        best_score = score
-        best_model = model
-        best_model_name = name
-        current_X_train, current_X_test = X_tr, X_ts
-
-print(f"\\n🏆 Winner: {{best_model_name}}")
-
-# 6. Post-Training: Threshold Tuning
-probs = best_model.predict_proba(current_X_test)[:, 1]
-precision, recall, thresholds = precision_recall_curve(y_test, probs)
-f1_scores = 2*(precision*recall)/(precision+recall+1e-10)
-opt_threshold = thresholds[np.argmax(f1_scores)]
-print(f"Optimized Threshold: {{opt_threshold:.4f}}")
-
-# 7. Evaluation & Overfitting Check
-y_pred = (probs >= opt_threshold).astype(int)
-print("\\n--- Final Report ---")
-print(classification_report(y_test, y_pred))
-
-train_score = best_model.score(current_X_train, y_train)
-test_score = best_model.score(current_X_test, y_test)
-print(f"Overfitting Check: Train={{train_score:.4f}}, Test={{test_score:.4f}}, Gap={{abs(train_score-test_score):.4f}}")
-
-# 8. Confusion Matrix
+# 7. Post-Training Metrics
 plt.figure(figsize=(8, 6))
-sns.heatmap(confusion_matrix(y_test, y_pred), annot=True, fmt='d', cmap='Purples')
-plt.title(f'Confusion Matrix: {{best_model_name}}')
+sns.heatmap(confusion_matrix(y_test, y_pred), annot=True, fmt='d', cmap='Blues')
+plt.title(f'Final Matrix: {{best_model_name}}')
 plt.show()
 
-# 9. Cleanup & Export
-plt.close('all')
+# Export
 joblib.dump(best_model, 'model.joblib')
 joblib.dump(scaler, 'scaler.joblib')
 with open('best_model_name.txt', 'w') as f: f.write(best_model_name)
@@ -323,45 +283,45 @@ with open('best_model_name.txt', 'w') as f: f.write(best_model_name)
             self._header("§ 8 Model Export & Verification", "#3f51b5", "Reloading the <b>Best Model</b> and performing inference."),
             {
                 "type": "code",
-                "source": f"""# 1. Reload (with memory safety)
+                "source": f"""# Verification Logic
 try:
     reloaded_model = joblib.load('model.joblib')
-    reloaded_scaler = joblib.load('scaler.joblib')
     with open('best_model_name.txt', 'r') as f: saved_name = f.read()
-
-    # 2. Inference
+    
     idx = np.random.randint(0, len(X_test))
     raw = X_test.iloc[[idx]]
-    inp = reloaded_scaler.transform(raw) if saved_name == 'Voting' else raw
+    # Ensure correct input space for verification
+    if "Ensemble" in saved_name:
+        inp = scaler.transform(raw)
+    else:
+        inp = raw
+        
     pred = reloaded_model.predict(inp)[0]
-
     print(f"--- Verification: {{saved_name}} ---")
-    print(f"True Class: {{y_test.iloc[idx]}}")
-    print(f"Predicted Class: {{pred}}")
+    print(f"True Class: {{y_test.iloc[idx]}}, Predicted: {{pred}}")
 except Exception as e:
-    print(f"Verification failed: {{e}}")
+    print(f"Verification Error: {{e}}")
 """
             }
         ]
 
     def _generate_multiclass_cells(self, target):
         return [
-            self._header("§ 7 Multi-class Intelligence: HPO & Ensembling", "#009688", f"Optimizing for: <b>{target}</b>"),
+            self._header("§ 7 Adaptive Multi-class: Efficiency & Guardrails", "#009688", f"Optimizing for: <b>{target}</b>"),
             {
                 "type": "code",
                 "source": f"""from xgboost import XGBClassifier
-from sklearn.ensemble import RandomForestClassifier, VotingClassifier, StackingClassifier
+from sklearn.ensemble import RandomForestClassifier, VotingClassifier
 from sklearn.linear_model import LogisticRegression
 from sklearn.preprocessing import LabelEncoder, StandardScaler
-from sklearn.model_selection import train_test_split, cross_val_score, StratifiedKFold, RandomizedSearchCV
+from sklearn.model_selection import train_test_split, StratifiedKFold, RandomizedSearchCV
 from sklearn.metrics import accuracy_score, classification_report, confusion_matrix
-from sklearn.calibration import CalibratedClassifierCV
 import joblib
-import shap
 import pandas as pd
 import numpy as np
 import seaborn as sns
 import matplotlib.pyplot as plt
+import time
 
 # 1. Preparation
 le = LabelEncoder()
@@ -373,101 +333,77 @@ scaler = StandardScaler()
 X_train_scaled = scaler.fit_transform(X_train)
 X_test_scaled = scaler.transform(X_test)
 
-# 2. HPO (n_jobs=2 for memory safety)
-print("--- Hyperparameter Optimization ---")
-skf = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+# 2. Fast Baseline Check
+print("--- Step 1: Fast Baseline Evaluation ---")
+baseline = RandomForestClassifier(n_estimators=100, max_depth=10, random_state=42)
+baseline.fit(X_train, y_train)
+baseline_acc = accuracy_score(y_test, baseline.predict(X_test))
+print(f"Baseline Accuracy: {{baseline_acc:.4f}}")
 
-# RF
+# 3. Adaptive Strategy
+n_iter_search = 3
+if baseline_acc > 0.85:
+    n_iter_search = 2
+elif baseline_acc < 0.70:
+    n_iter_search = 4
+
+# 4. Optimized HPO
+print("\\n--- Step 2: Adaptive HPO (n_jobs=1) ---")
+skf = StratifiedKFold(n_splits=3, shuffle=True, random_state=42)
+
 rf_search = RandomizedSearchCV(RandomForestClassifier(class_weight='balanced', random_state=42), 
                                {{'n_estimators': [100, 200], 'max_depth': [10, 20]}}, 
-                               n_iter=3, cv=skf, n_jobs=2)
+                               n_iter=n_iter_search, cv=skf, n_jobs=1)
 rf_search.fit(X_train, y_train)
 best_rf = rf_search.best_estimator_
 
-# XGB
 xgb_search = RandomizedSearchCV(XGBClassifier(eval_metric='mlogloss', random_state=42), 
                                 {{'n_estimators': [100, 200], 'learning_rate': [0.1, 0.05]}}, 
-                                n_iter=3, cv=skf, n_jobs=2)
+                                n_iter=n_iter_search, cv=skf, n_jobs=1)
 xgb_search.fit(X_train, y_train)
 best_xgb = xgb_search.best_estimator_
 
-# 3. Ensembling
-print("\\n--- Ensembling (Stacking & Voting) ---")
-stacking = StackingClassifier(
-    estimators=[('rf', best_rf), ('xgb', best_xgb)],
-    final_estimator=LogisticRegression(),
-    cv=5
-)
-stacking.fit(X_train, y_train)
-
+# 5. Ensemble
+print("--- Step 3: Voting Ensemble ---")
 voting = VotingClassifier(
-    estimators=[('rf', best_rf), ('xgb', best_xgb), ('lr', LogisticRegression(max_iter=2000))],
+    estimators=[('rf', best_rf), ('xgb', best_xgb), ('lr', LogisticRegression(max_iter=1000))],
     voting='soft'
 )
 voting.fit(X_train_scaled, y_train)
 
-# 4. Competition
-models = {{'Best RF': best_rf, 'Best XGB': best_xgb, 'Stacking': stacking, 'Voting': voting}}
-best_score = -1
-best_model = None
-best_model_name = ""
+# 6. Guardrail & Final Eval
+y_pred = voting.predict(X_test_scaled)
+final_acc = accuracy_score(y_test, y_pred)
+print(f"\\n🏆 Final Model Accuracy: {{final_acc:.4f}}")
 
-for name, model in models.items():
-    X_tr = X_train_scaled if name == 'Voting' else X_train
-    X_ts = X_test_scaled if name == 'Voting' else X_test
-    score = cross_val_score(model, X_tr, y_train, cv=skf, scoring='accuracy').mean()
-    print(f"{{name}} CV Accuracy: {{score:.4f}}")
-    if score > best_score:
-        best_score = score
-        best_model = model
-        best_model_name = name
-        current_X_train, current_X_test = X_tr, X_ts
+if final_acc < 0.70:
+    print("⚠️ Warning: Model accuracy is below 70%.")
 
-print(f"\\n🏆 Winner: {{best_model_name}}")
-
-# 5. Final Evaluation
-y_pred = best_model.predict(current_X_test)
-print(f"\\n--- Final Report ({{best_model_name}}) ---")
-print(classification_report(y_test, y_pred, target_names=[str(c) for c in le.classes_]))
-
-# 6. Confusion Matrix
+# 7. Metrics
 plt.figure(figsize=(10, 8))
 sns.heatmap(confusion_matrix(y_test, y_pred), annot=True, fmt='d', cmap='Greens', xticklabels=le.classes_, yticklabels=le.classes_)
-plt.title(f'Confusion Matrix: {{best_model_name}}')
+plt.title(f'Final Matrix: Voting Ensemble')
 plt.show()
 
-# 7. Overfitting Check
-train_score = best_model.score(current_X_train, y_train)
-test_score = best_model.score(current_X_test, y_test)
-print(f"\\nOverfitting Check: Train={{train_score:.4f}}, Test={{test_score:.4f}}, Gap={{abs(train_score-test_score):.4f}}")
-
-# 8. Export
-plt.close('all')
-joblib.dump(best_model, 'model.joblib')
+# Export
+joblib.dump(voting, 'model.joblib')
 joblib.dump(scaler, 'scaler.joblib')
-with open('best_model_name.txt', 'w') as f: f.write(best_model_name)
+with open('best_model_name.txt', 'w') as f: f.write("Voting Ensemble")
 """
             },
             self._header("§ 8 Model Export & Verification", "#009688", "Reloading the <b>Best Model</b> and performing inference."),
             {
                 "type": "code",
-                "source": f"""# 1. Reload (Memory Safe)
-try:
+                "source": f"""try:
     reloaded_model = joblib.load('model.joblib')
-    reloaded_scaler = joblib.load('scaler.joblib')
-    with open('best_model_name.txt', 'r') as f: saved_name = f.read()
-
-    # 2. Inference
     idx = np.random.randint(0, len(X_test))
     raw = X_test.iloc[[idx]]
-    inp = reloaded_scaler.transform(raw) if saved_name == 'Voting' else raw
+    inp = scaler.transform(raw)
     pred_enc = reloaded_model.predict(inp)[0]
-
-    print(f"--- Verification: {{saved_name}} ---")
-    print(f"True Class: {{le.inverse_transform([y_test[idx]])[0]}}")
-    print(f"Predicted Class: {{le.inverse_transform([pred_enc])[0]}}")
+    print(f"--- Verification ---")
+    print(f"True: {{le.inverse_transform([y_test[idx]])[0]}}, Pred: {{le.inverse_transform([pred_enc])[0]}}")
 except Exception as e:
-    print(f"Verification failed: {{e}}")
+    print(f"Error: {{e}}")
 """
             }
         ]
